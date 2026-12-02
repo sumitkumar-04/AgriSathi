@@ -1,0 +1,77 @@
+AGRISATHI AI - TASK 2 EVALUATION
+==================================================
+Total test questions: 100
+Training records: 16606
+Exact question overlap: 11
+Abstention threshold: 0.65
+
+OVERALL RETRIEVAL METRICS
+----------------------------------------
+Top-1 crop accuracy: 73.00%
+Top-1 category accuracy: 65.00%
+Top-5 crop match: 83.00%
+Top-5 category match: 87.00%
+
+ABSTENTION
+----------------------------------------
+Abstained questions: 1/100
+Abstention rate: 1.00%
+Accepted questions: 99
+Accepted crop accuracy: 73.74%
+Accepted category accuracy: 65.66%
+
+LANGUAGE MATCH
+----------------------------------------
+Retrieved source language match: 85.00%
+
+LANGUAGE-WISE RESULTS
+----------------------------------------
+
+Language: English/Roman
+Questions: 19
+Crop accuracy: 73.68%
+Category accuracy: 68.42%
+Abstention rate: 5.26%
+Language match: 63.16%
+
+Language: Gujarati
+Questions: 5
+Crop accuracy: 60.00%
+Category accuracy: 60.00%
+Abstention rate: 0.00%
+Language match: 60.00%
+
+Language: Hindi/Devanagari
+Questions: 68
+Crop accuracy: 75.00%
+Category accuracy: 69.12%
+Abstention rate: 0.00%
+Language match: 94.12%
+
+Language: Other
+Questions: 4
+Crop accuracy: 50.00%
+Category accuracy: 25.00%
+Abstention rate: 0.00%
+Language match: 50.00%
+
+Language: Tamil
+Questions: 2
+Crop accuracy: 100.00%
+Category accuracy: 0.00%
+Abstention rate: 0.00%
+Language match: 100.00%
+
+Language: Telugu
+Questions: 2
+Crop accuracy: 50.00%
+Category accuracy: 50.00%
+Abstention rate: 0.00%
+Language match: 100.00%
+
+IMPORTANT LIMITATIONS
+----------------------------------------
+These metrics evaluate retrieval, not factual groundedness.
+Language match checks source metadata, not generated answer language.
+Groundedness and answer correctness require source-level human review.
+The abstention threshold is a configurable baseline, not a calibrated value.

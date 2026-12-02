@@ -1,0 +1,33 @@
+
+AGRISATHI AI - TASK 2 AUTOMATIC REVIEW FLAGS
+================================================
+
+Total questions: 100
+
+AUTOMATIC REVIEW FLAGS
+--------------------------------
+Wrong crop retrieval: 27
+Wrong category retrieval: 35
+Source language mismatch: 15
+Low similarity warnings: 1
+Agricultural chemical advice flagged: 30
+Already abstained: 1
+High priority for human review: 58
+
+MANUAL REVIEW PROGRESS
+--------------------------------
+Fully reviewed questions: 0
+Pending questions: 100
+
+IMPORTANT LIMITATIONS
+--------------------------------
+1. Automatic flags are warnings, not final correctness labels.
+2. Low similarity threshold is an initial configurable baseline.
+3. Chemical advice flags require human source and safety verification.
+4. Groundedness cannot be established by keyword matching.
+5. No final answer correctness score is calculated automatically.
+6. Human review is required before reporting groundedness.
+
+Created files:
+1. task2_review_flags.csv
+2. task2_review_summary.txt

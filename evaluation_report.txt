@@ -1,0 +1,19 @@
+
+AGRICULTURE SLM - EVALUATION RESULTS
+
+Test samples: 100
+Valid JSON predictions: 100.00%
+
+CROP ACCURACY:
+Overall: 84.00%
+Native Hindi: 68.00%
+Roman Hindi: 100.00%
+
+Base Model: Qwen2.5-0.5B-Instruct
+Fine-tuning: LoRA
+Epochs: 1
+
+Note:
+These are results on the provided 100-question test set.
+Category and entity accuracy are not reported because
+the training and test label definitions are mismatched.

@@ -61,3 +61,4 @@ evaluation results are stored in AGRI_SLM_FINAL.
 AI assistance was used during development for coding guidance,
 debugging and documentation. The developer should be able to
 explain the implementation and limitations.
+# AgriSathi

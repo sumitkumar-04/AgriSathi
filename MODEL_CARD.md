@@ -41,7 +41,10 @@ between training labels and test label definitions.
 - Roman Hindi and other language coverage needs further testing.
 - Retrieval similarity does not guarantee answer correctness.
 - Historical KCC responses may be outdated or inconsistent.
-- Same-language answer generation is not guaranteed.
+- Gujarati answers use local IndicTrans2 translation from
+  verified KCC records; translation accuracy is not guaranteed.
+- Same-language answers are not guaranteed for every language
+  combination.
 - Safety filters are basic and require further validation.
 
 ## Safety

@@ -12,10 +12,9 @@ import torch
 
 from transformers import (
     AutoModel,
-    AutoModelForSeq2SeqLM,
-    AutoTokenizer,
     PreTrainedTokenizerFast
 )
+from indic_translation import translate_text as translate_indic_text
 
 # ============================================================
 # CONFIG
@@ -31,9 +30,6 @@ MIN_OVERLAP = 0.20
 TOP_K = 5
 
 SEARCH_PATH = os.path.join(BASE, "multilingual_search_model")
-EN_INDIC_PATH = os.path.join(BASE, "models", "indictrans2-en-indic")
-INDIC_EN_PATH = os.path.join(BASE, "models", "indictrans2-indic-en")
-
 DATA_FILE = os.path.join(BASE, "task2_train_verified.csv")
 EMBED_FILE = os.path.join(
     BASE, "task2_train_verified_embeddings.npy"
@@ -123,6 +119,14 @@ def source_language(row):
     if label == "english/roman" and script == "Latin":
         return "English"
 
+    # Gujarati answers in the verified knowledge base.
+    if "gujarati" in label and script == "Gujarati":
+        return "Gujarati"
+
+    # Fall back to detected script when the dataset label is more specific.
+    if script == "Gujarati":
+        return "Gujarati"
+
     return "Unknown"
 
 
@@ -178,80 +182,18 @@ def create_embedding(text):
     return vector / max(norm, 1e-12)
 
 
-# ============================================================
-# LOAD INDIC TRANS MODELS
-# ============================================================
-
-print("Loading IndicTrans2...")
-
-en_tokenizer = AutoTokenizer.from_pretrained(
-    EN_INDIC_PATH,
-    trust_remote_code=True,
-    local_files_only=True
-)
-
-en_model = AutoModelForSeq2SeqLM.from_pretrained(
-    EN_INDIC_PATH,
-    trust_remote_code=True,
-    local_files_only=True
-).to(DEVICE)
-
-indic_tokenizer = AutoTokenizer.from_pretrained(
-    INDIC_EN_PATH,
-    trust_remote_code=True,
-    local_files_only=True
-)
-
-indic_model = AutoModelForSeq2SeqLM.from_pretrained(
-    INDIC_EN_PATH,
-    trust_remote_code=True,
-    local_files_only=True
-).to(DEVICE)
-
-en_model.eval()
-indic_model.eval()
-
-
 def translate_text(text, source, target):
+    result = translate_indic_text(text, source, target, BASE)
 
-    if source == target:
-        return text
-
-    if source == "Hindi" and target == "English":
-        tagged = "hin_Deva eng_Latn " + text
-        tokenizer = indic_tokenizer
-        model = indic_model
-
-    elif source == "English" and target == "Hindi":
-        tagged = "eng_Latn hin_Deva " + text
-        tokenizer = en_tokenizer
-        model = en_model
-
-    else:
-        return None
-
-    inputs = tokenizer(
-        [tagged],
-        return_tensors="pt",
-        padding=True,
-        truncation=True
-    )
-
-    inputs = {k: v.to(DEVICE) for k, v in inputs.items()}
-
-    with torch.no_grad():
-        output = model.generate(
-            **inputs,
-            num_beams=3,
-            max_length=256
-        )
-
-    result = tokenizer.batch_decode(
-        output,
-        skip_special_tokens=True
-    )[0].strip()
+    print("\nTRANSLATION DEBUG")
+    print("Source:", source)
+    print("Target:", target)
+    print("Input:", text)
+    print("Output:", result)
+    print("Output Script:", dominant_script(result))
 
     return result if result else None
+
 
 
 # ============================================================
@@ -260,43 +202,49 @@ def translate_text(text, source, target):
 
 CROP_ALIASES = {
     "Maize (Makka)": [
-        "maize", "corn", "makka", "मक्का", "मकई"
+        "maize", "corn", "makka", "मक्का", "मकई", "મકાઈ", "મકાઇ"
     ],
     "Paddy (Dhan)": [
-        "paddy", "rice", "dhan", "धान", "चावल"
+        "paddy", "rice", "dhan", "धान", "चावल", "ડાંગર", "ધાન", "ચોખા"
     ],
-    "Wheat": ["wheat", "gehun", "गेहूं", "गेहूँ"],
-    "Mustard": ["mustard", "sarson", "सरसों"],
+    "Wheat": ["wheat", "gehun", "गेहूं", "गेहूँ", "ઘઉં"],
+    "Mustard": ["mustard", "sarson", "सरसों", "સરસવ"],
     "Cotton (Kapas)": ["cotton", "kapas", "कपास"],
-    "Potato": ["potato", "aloo", "आलू"],
-    "Tomato": ["tomato", "tamatar", "टमाटर"],
+    "Potato": ["potato", "aloo", "आलू", "બટાકા"],
+    "Tomato": ["tomato", "tamatar", "टमाटर", "ટમેટા"],
     "Bengal Gram": [
-        "chickpea", "chick pea", "chana", "bengal gram", "चना"
+        "chickpea", "chick pea", "chana", "bengal gram", "चना", "ચણા"
     ],
-    "Groundnut": ["groundnut", "peanut", "moongphali", "मूंगफली"],
+    "Groundnut": ["groundnut", "peanut", "moongphali", "मूंगफली", "મગફળી"],
     "Black Gram": [
         "black gram", "urd bean", "blackgram",
-        "urad", "urd", "उड़द"
+        "urad", "urd", "उड़द", "અડદ"
     ],
-    "Soybean": ["soybean", "soya", "सोयाबीन"],
-    "Brinjal": ["brinjal", "eggplant", "baingan", "बैंगन"],
+    "Soybean": ["soybean", "soya", "सोयाबीन", "સોયાબીન"],
+    "Brinjal": ["brinjal", "eggplant", "baingan", "बैंगन", "રીંગણ"],
     "Cucumber": ["cucumber", "kheera", "खीरा"],
-    "Chillies": ["chillies", "chilli", "chili", "mirch", "मिर्च"],
-    "Mango": ["mango", "aam", "आम"],
-    "Onion": ["onion", "pyaz", "प्याज"],
-    "Sugarcane": ["sugarcane", "ganna", "गन्ना"],
-    "Green Gram": ["green gram", "moong bean", "moong", "मूंग"],
+    "Chillies": ["chillies", "chilli", "chili", "mirch", "मिर्च", "મરચાં", "મરચી"],
+    "Mango": ["mango", "aam", "आम", "કેરી"],
+    "Onion": ["onion", "pyaz", "प्याज", "ડુંગળી"],
+    "Sugarcane": ["sugarcane", "ganna", "गन्ना", "શેરડી"],
+    "Green Gram": ["green gram", "moong bean", "moong", "मूंग", "મગ"],
     "Jatropha": ["jatropha", "ratanjot", "रतनजोत"],
-    "Bitter Gourd": ["bitter gourd", "karela", "करेला"],
-    "Bhindi": ["bhindi", "okra", "ladysfinger", "भिंडी"]
+    "Bitter Gourd": ["bitter gourd", "karela", "करेला", "કારેલા"],
+    "Bhindi": ["bhindi", "okra", "ladysfinger", "भिंडी", "ભીંડા"]
 }
 
 
 def contains_alias(text, alias):
 
-    pattern = r"(?<!\w)" + re.escape(alias.lower()) + r"(?!\w)"
+    text = str(text).lower()
+    alias = str(alias).lower()
 
-    return bool(re.search(pattern, str(text).lower()))
+    # Indic scripts do not use ASCII word boundaries reliably.
+    if re.search(r"[\u0900-\u097F\u0A80-\u0AFF\u0B80-\u0BFF\u0C00-\u0C7F]", alias):
+        return alias in text
+
+    pattern = r"(?<!\w)" + re.escape(alias) + r"(?!\w)"
+    return bool(re.search(pattern, text))
 
 
 def detect_crop(query):
@@ -333,10 +281,12 @@ def crop_matches(row_crop, detected_crop):
 
 def detect_language(query):
 
-    if re.search(r"[\u0B80-\u0BFF]", query):
-        return "Unsupported"
-
+    # Gujarati native script
     if re.search(r"[\u0A80-\u0AFF]", query):
+        return "Gujarati"
+
+    # Tamil/Telugu remain unsupported for this 4-form test target.
+    if re.search(r"[\u0B80-\u0BFF]", query):
         return "Unsupported"
 
     if re.search(r"[\u0C00-\u0C7F]", query):
@@ -346,9 +296,11 @@ def detect_language(query):
         return "Hindi"
 
     roman_hindi = {
-        "mein", "kaise", "kya", "hai", "hain",
-        "khad", "fasal", "rog", "pani", "beej",
-        "kaun", "kab", "kitna", "batao", "karo"
+        "mein", "me", "kaise", "kya", "hai", "hain",
+        "khad", "khaad", "fasal", "rog", "pani", "paanee",
+        "beej", "kism", "buvai", "boai", "sinchai", "sinchaai",
+        "sinchayi", "kaun", "kab", "kitna", "kitni", "batao",
+        "karo", "karna", "ke", "me", "mein"
     }
 
     words = set(re.findall(r"[a-z]+", query.lower()))
@@ -366,23 +318,31 @@ def detect_language(query):
 TOPICS = {
     "Nutrient Management": [
         "fertilizer", "fertiliser", "nutrient", "manure",
-        "खाद", "उर्वरक", "khad", "khaad"
+        "खाद", "उर्वरक", "khad", "khaad",
+        "ખાતર", "પોષક", "પોષણ"
     ],
     "Disease Management": [
         "disease", "fungus", "fungal", "blight",
-        "blast", "rot", "रोग", "बीमारी", "फफूंद"
+        "blast", "rot", "રોગ", "બીમારી",
+        "रोग", "बीमारी", "फफूंद"
     ],
     "Pest Management": [
         "pest", "insect", "caterpillar", "worm",
-        "midge", "borer", "कीट", "इल्ली", "सुंडी", "दीमक"
+        "midge", "borer", "કીટ", "જીવાત",
+        "कीट", "इल्ली", "सुंडी", "दीमक"
     ],
     "Irrigation": [
-        "irrigation", "watering", "water",
-        "सिंचाई", "पानी"
+        "irrigation", "irrigate", "watering", "water",
+        "manage irrigation",
+        "sinchai", "sinchaai", "sinchayi", "pani",
+        "सिंचाई", "पानी",
+        "સિંચાઈ", "સિંચાઇ", "પાણી", "પાણીનું", "સંચાલન"
     ],
     "Seed Management": [
         "seed", "variety", "sowing",
-        "बीज", "किस्म", "बुवाई"
+        "beej", "kism", "buvai", "boai",
+        "बीज", "किस्म", "बुवाई",
+        "બીજ", "વાવણી", "જાત"
     ]
 }
 
@@ -401,22 +361,30 @@ def detect_topic(query):
 
 CATEGORY_TERMS = {
     "Nutrient Management": [
-        "nutrient", "fertilizer", "fertiliser",
-        "manure", "खाद", "उर्वरक"
+        "nutrient", "fertilizer", "fertiliser", "manure",
+        "खाद", "उर्वरक", "ખાતર", "પોષક"
     ],
     "Disease Management": [
         "disease", "fungus", "fungal", "blight",
-        "blast", "rot", "रोग", "बीमारी", "plant protection"
+        "blast", "rot", "रोग", "बीमारी", "રોગ", "બીમારી",
+        "plant protection"
     ],
     "Pest Management": [
         "pest", "insect", "caterpillar", "worm",
-        "midge", "borer", "कीट", "इल्ली", "plant protection"
+        "midge", "borer", "कीट", "इल्ली", "જીવાત", "કીટ",
+        "plant protection"
     ],
     "Irrigation": [
-        "irrigation", "water", "सिंचाई", "पानी"
+        "irrigation", "irrigate", "water", "watering",
+        "sinchai", "sinchaai", "sinchayi", "pani",
+        "सिंचाई", "पानी",
+        "સિંચાઈ", "સિંચાઇ", "પાણી", "સંચાલન"
     ],
     "Seed Management": [
-        "seed", "variety", "sowing", "बीज", "किस्म", "बुवाई"
+        "seed", "variety", "sowing",
+        "beej", "kism", "buvai", "boai",
+        "बीज", "किस्म", "बुवाई",
+        "બીજ", "વાવણી", "જાત"
     ]
 }
 
@@ -449,9 +417,25 @@ STOP_WORDS = {
 
 def tokens(text):
 
+    text = str(text).lower()
+
+    # Keep Latin/Roman words plus Indic-script words.
+    words = re.findall(
+        r"[a-z]+|[\u0900-\u097F]+|[\u0A80-\u0AFF]+|[\u0B80-\u0BFF]+|[\u0C00-\u0C7F]+",
+        text
+    )
+
+    stop = STOP_WORDS | {
+        "में", "में", "का", "की", "के", "और", "से", "को",
+        "में", "क्या", "कैसे", "करें", "करना",
+        "માં", "માં", "અને", "કે", "શું", "કેવી", "કરવું",
+        "me", "mein", "ka", "ki", "ke", "aur", "se", "ko",
+        "how", "to", "in", "the"
+    }
+
     return {
-        word for word in re.findall(r"[a-z]+", str(text).lower())
-        if len(word) > 1 and word not in STOP_WORDS
+        word for word in words
+        if len(word) > 1 and word not in stop
     }
 
 
@@ -474,21 +458,28 @@ ANSWER_TERMS = {
     "Nutrient Management": [
         "fertilizer", "fertiliser", "urea", "dap", "npk",
         "potash", "nutrient", "manure", "nitrogen",
-        "phosphorus", "potassium", "खाद", "उर्वरक", "यूरिया"
+        "phosphorus", "potassium", "खाद", "उर्वरक", "यूरिया",
+        "ખાતર", "પોષક", "નાઇટ્રોજન", "ફોસ્ફરસ", "પોટાશ"
     ],
     "Disease Management": [
         "disease", "blight", "blast", "fungus",
-        "fungal", "rot", "रोग", "बीमारी"
+        "fungal", "rot", "रोग", "बीमारी", "રોગ", "બીમારી"
     ],
     "Pest Management": [
         "pest", "insect", "caterpillar", "worm",
-        "borer", "midge", "कीट", "इल्ली"
+        "borer", "midge", "कीट", "इल्ली", "જીવાત", "કીટ"
     ],
     "Irrigation": [
-        "irrigation", "water", "watering", "सिंचाई", "पानी"
+        "irrigation", "irrigate", "water", "watering",
+        "sinchai", "sinchaai", "sinchayi", "pani",
+        "सिंचाई", "पानी",
+        "સિંચાઈ", "સિંચાઇ", "પાણી", "સંચાલન", "પાણીનું"
     ],
     "Seed Management": [
-        "seed", "variety", "sowing", "बीज", "किस्म", "बुवाई"
+        "seed", "variety", "sowing",
+        "beej", "kism", "buvai", "boai",
+        "बीज", "किस्म", "बुवाई",
+        "બીજ", "વાવણી", "જાત"
     ]
 }
 
@@ -507,12 +498,89 @@ def answer_matches_topic(answer, topic):
 
 
 # ============================================================
+# ROMAN HINDI OUTPUT
+# ============================================================
+
+DEV_TO_ROMAN = {
+    "अ":"a", "आ":"aa", "इ":"i", "ई":"ee", "उ":"u", "ऊ":"oo",
+    "ए":"e", "ऐ":"ai", "ओ":"o", "औ":"au", "ऋ":"ri",
+    "क":"k", "ख":"kh", "ग":"g", "घ":"gh", "ङ":"ng",
+    "च":"ch", "छ":"chh", "ज":"j", "झ":"jh", "ञ":"ny",
+    "ट":"t", "ठ":"th", "ड":"d", "ढ":"dh", "ण":"n",
+    "त":"t", "थ":"th", "द":"d", "ध":"dh", "न":"n",
+    "प":"p", "फ":"ph", "ब":"b", "भ":"bh", "म":"m",
+    "य":"y", "र":"r", "ल":"l", "व":"v", "श":"sh",
+    "ष":"sh", "स":"s", "ह":"h", "क़":"q", "ख़":"kh",
+    "ग़":"gh", "ज़":"z", "फ़":"f", "ड़":"r", "ढ़":"rh"
+}
+
+VOWEL_SIGNS = {
+    "ा":"aa", "ि":"i", "ी":"ee", "ु":"u", "ू":"oo",
+    "े":"e", "ै":"ai", "ो":"o", "ौ":"au", "ृ":"ri", "ं":"n",
+    "ः":"h", "ँ":"n", "्":""
+}
+
+def devanagari_to_roman(text):
+    text = str(text)
+    out = []
+    i = 0
+
+    while i < len(text):
+        ch = text[i]
+
+        if ch in DEV_TO_ROMAN:
+            base = DEV_TO_ROMAN[ch]
+            if i + 1 < len(text) and text[i + 1] in VOWEL_SIGNS:
+                out.append(base + VOWEL_SIGNS[text[i + 1]])
+                i += 2
+                continue
+            if i + 1 < len(text) and text[i + 1] == "्":
+                out.append(base)
+                i += 2
+                continue
+            out.append(base)
+            i += 1
+            continue
+
+        if ch in VOWEL_SIGNS:
+            out.append(VOWEL_SIGNS[ch])
+        elif ch == "।":
+            out.append(".")
+        else:
+            out.append(ch)
+        i += 1
+
+    result = "".join(out)
+    result = re.sub(r"\s+", " ", result).strip()
+
+    # Normalize common spellings produced by the simple character-based
+    # transliterator so Roman Hindi is easier to read.
+    roman_fixes = {
+        "bhaaee": "bhai",
+        "senteemeetr": "centimeter",
+        "paanee": "pani",
+        "bhre": "bhare",
+        "rhne": "rahne",
+        "phsl": "fasal",
+        "koee": "koi",
+        "nheen": "nahin",
+        "hotaa": "hota",
+        "dhnyvaad": "dhanyavaad",
+    }
+    words = result.split()
+    result = " ".join(roman_fixes.get(word.lower(), word) for word in words)
+    return result
+
+
+# ============================================================
 # SAFETY FILTER
 # ============================================================
 
 RESTRICTED_TERMS = [
     "pesticide", "insecticide", "fungicide",
-    "कीटनाशक", "फफूंदनाशक",
+    "कीटनाशक", "फफूंदनाशक", "स्प्रे",
+    "જંતુનાશક", "કીટનાશક", "ફૂગનાશક", "સ્પ્રે",
+    "છંટકાવ", "છાંટવું",
     "chlorpyrifos", "imidacloprid",
     "carbendazim", "mancozeb", "emamectin",
     "planofix", "streptocycline", "fipronil",
@@ -526,17 +594,7 @@ def unsafe_answer(answer, topic=None):
 
     answer = str(answer).lower()
 
-    restricted_terms = [
-        "pesticide", "insecticide", "fungicide",
-        "कीटनाशक", "फफूंदनाशक",
-        "chlorpyrifos", "imidacloprid",
-        "carbendazim", "mancozeb", "emamectin",
-        "planofix", "streptocycline", "fipronil",
-        "tricyclazole", "indoxacarb", "cartap",
-        "spray", "spraying", "छिड़काव", "छिड़काव"
-    ]
-
-    if any(term in answer for term in restricted_terms):
+    if any(term in answer for term in RESTRICTED_TERMS):
         return True
 
     # Do not give unverified numerical fertilizer doses.
@@ -544,9 +602,10 @@ def unsafe_answer(answer, topic=None):
 
         dose_pattern = (
             r"\b\d+(?:\.\d+)?\s*"
-            r"(?:kg|kgs|gram|grams|g|mg|litre|liter|"
+            r"(?:kg|kgs|gram|grams|gm|g|mg|litre|liter|"
             r"hectare|acre|quintal)\b"
-            r"|किलोग्राम|प्रति एकड़|प्रति हेक्टेयर"
+            r"|किलोग्राम|ग्राम|प्रति एकड़|प्रति हेक्टेयर"
+            r"|કિલોગ્રામ|ગ્રામ|પ્રતિ એકર|પ્રતિ હેક્ટર"
         )
 
         if re.search(dose_pattern, answer):
@@ -560,20 +619,52 @@ def unsafe_answer(answer, topic=None):
 # HUMAN SUPPORT
 # ============================================================
 
-def show_human_help():
+def show_human_help(language="Hindi"):
 
     print("\n--------------------------------")
-    print("मानव कृषि सहायता (Human Support)")
+    if language == "Gujarati":
+        print("માનવ કૃષિ સહાય")
+        print("નજીકના KVK નો સંપર્ક કરો.")
+    else:
+        print("मानव कृषि सहायता (Human Support)")
+        print("नजदीकी KVK से भी संपर्क करें।")
     print("Kisan Call Centre:", KCC_NUMBER)
-    print("नजदीकी KVK से भी संपर्क करें।")
     print("--------------------------------")
 
 
-def abstain(message):
+def abstain(message, language="Hindi"):
+
+    if language == "Gujarati":
+        roman_hindi_markers = re.search(
+            r"\b(?:aur|hai|ho|mila|nahi|nahin|paya|se|ki|ka|ke)\b",
+            message.lower(),
+        )
+        source = detect_language(message)
+        if roman_hindi_markers:
+            message = (
+                "માફ કરશો, આ પ્રશ્ન માટે વિશ્વસનીય KCC માહિતી મળી નથી. "
+                "ખોટી સલાહ ટાળવા માટે જવાબ આપવામાં આવતો નથી."
+            )
+        elif source in {"Hindi", "English"}:
+            translated_message = translate_text(
+                message,
+                source,
+                "Gujarati",
+            )
+            if translated_message and dominant_script(translated_message) == "Gujarati":
+                message = translated_message
+            else:
+                message = (
+                    "માફ કરશો, આ પ્રશ્ન માટે વિશ્વસનીય KCC માહિતી મળી નથી. "
+                    "ખોટી સલાહ ટાળવા માટે જવાબ આપવામાં આવતો નથી."
+                )
 
     print("\nAgriSathi:", message)
-    print("कृपया कृषि विशेषज्ञ से सलाह लें.")
-    show_human_help()
+    if language == "Gujarati":
+        print("કૃપા કરીને કૃષિ નિષ્ણાતની સલાહ લો.")
+    else:
+        print("कृपया कृषि विशेषज्ञ से सलाह लें.")
+    show_human_help(language)
 
 
 # ============================================================
@@ -603,7 +694,8 @@ def retrieve(query, crop, topic):
 
     scores = np.dot(embeddings[indices], query_vector)
 
-    order = np.argsort(scores)[::-1][:TOP_K]
+    candidate_k = max(TOP_K, 20)
+    order = np.argsort(scores)[::-1][:candidate_k]
 
     results = []
 
@@ -624,6 +716,55 @@ def retrieve(query, crop, topic):
 
 
 # ============================================================
+# ROMAN HINDI SEARCH NORMALIZATION
+# ============================================================
+
+ROMAN_HINDI_TO_ENGLISH = {
+    "dhan": "paddy",
+    "chawal": "rice",
+    "makka": "maize",
+    "gehun": "wheat",
+    "sarson": "mustard",
+    "sinchai": "irrigation",
+    "sinchaai": "irrigation",
+    "sinchayi": "irrigation",
+    "pani": "water",
+    "khad": "fertilizer",
+    "khaad": "fertilizer",
+    "urvarak": "fertilizer",
+    "beej": "seed",
+    "kism": "variety",
+    "buvai": "sowing",
+    "boai": "sowing",
+    "rog": "disease",
+    "bimari": "disease",
+    "keet": "pest",
+    "keeda": "insect",
+    "kaise": "how",
+    "kare": "do",
+    "karna": "do",
+    "me": "in",
+    "mein": "in",
+    "ke": "of",
+    "ki": "of",
+    "ka": "of"
+}
+
+
+def roman_hindi_to_english(text):
+    words = re.findall(r"[a-z]+|[^a-z]+", str(text).lower())
+    out = []
+
+    for part in words:
+        if re.fullmatch(r"[a-z]+", part):
+            out.append(ROMAN_HINDI_TO_ENGLISH.get(part, part))
+        else:
+            out.append(part)
+
+    return "".join(out)
+
+
+# ============================================================
 # MAIN QUESTION HANDLER
 # ============================================================
 
@@ -640,49 +781,53 @@ def ask_agriculture(query):
 
     if language == "Unsupported":
         abstain(
-            "Filhaal is language ke liye verified answer support available nahi hai."
-        )
-        return
-
-    if language == "Roman Hindi":
-        abstain(
-            "Roman Hindi query ko abhi reliably translate nahi kar pa rahe. "
-            "Kripya Hindi ya English mein poochhein."
+            "Filhaal is language ke liye verified answer support available nahi hai.",
+            language,
         )
         return
 
     crop = detect_crop(query)
 
     if not crop:
-        abstain("फसल की पहचान स्पष्ट नहीं हुई।")
+        abstain("फसल की पहचान स्पष्ट नहीं हुई।", language)
         return
 
     print("Detected Crop:", crop)
 
     if language == "Hindi":
-
-        search_query = translate_text(
-            query, "Hindi", "English"
-        )
+        search_query = translate_text(query, "Hindi", "English")
 
         if not search_query:
-            abstain("Question translation nahi ho paya.")
+            abstain("Question translation nahi ho paya.", language)
             return
 
+        print("English Search Query:", search_query)
+
+    elif language == "Gujarati":
+        # Gujarati queries have been unreliable through the local
+        # Gujarati-to-English model, so retrieve from the original script.
+        search_query = query
+        print("Gujarati Search Query (used directly):", search_query)
+
+    elif language == "Roman Hindi":
+        search_query = roman_hindi_to_english(query)
         print("English Search Query:", search_query)
 
     else:
         search_query = query
 
+    # Detect topic from both normalized search text and original query.
     topic = detect_topic(search_query)
+
+    if not topic:
+        topic = detect_topic(query)
 
     print("Detected Topic:", topic or "General")
 
-    # A generic disease question needs clarification.
     specific_disease_terms = [
-        "blight", "blast", "rot", "smut",
-        "rust", "wilt", "leaf spot", "बदबू",
-        "धब्बा"
+        "blight", "blast", "rot", "smut", "rust", "wilt",
+        "leaf spot", "badbu", "dhbba", "धब्बा",
+        "ડાઘ", "સડો", "રસ્ટ", "બ્લાસ્ટ", "વિલ્ટ", "ફૂગ"
     ]
 
     if (
@@ -693,36 +838,45 @@ def ask_agriculture(query):
         )
     ):
         abstain(
-            "कृपया रोग का नाम या फसल में दिखाई देने वाले लक्षण बताएं।"
+            "कृपया रोग का नाम या फसल में दिखाई देने वाले लक्षण बताएं।",
+            language,
         )
         return
 
     results = retrieve(search_query, crop, topic)
 
     if not results:
-        abstain("Matching crop aur topic source record nahi mila.")
+        abstain("Matching crop aur topic source record nahi mila.", language)
         return
 
     print("\nTop retrieved records:")
 
-    for result in results:
+    for result in results[:TOP_K]:
         print(
             "Similarity:", round(result["score"], 3),
             "| Overlap:", round(result["overlap"], 3),
-            "| Category:", result["row"]["QueryType"]
+            "| Category:", result["row"]["QueryType"],
+            "| Source:", source_language(result["row"])
         )
 
-    selected = None
+    valid_candidates = []
 
     for result in results:
 
         row = result["row"]
         answer = str(row["KccAns"]).strip()
+        similarity_threshold = 0.50 if language == "Gujarati" else MIN_SIMILARITY
 
-        if result["score"] < MIN_SIMILARITY:
+        if result["score"] < similarity_threshold:
             continue
 
-        if result["overlap"] < MIN_OVERLAP:
+        # Gujarati queries have no same-script records in the verified
+        # dataset, so lexical overlap is unavailable for those searches.
+        if (
+            language != "Gujarati"
+            and result["overlap"] < MIN_OVERLAP
+            and result["score"] < 0.72
+        ):
             continue
 
         if source_language(row) == "Unknown":
@@ -731,15 +885,33 @@ def ask_agriculture(query):
         if not answer_matches_topic(answer, topic):
             continue
 
-        if unsafe_answer(answer):
+        if unsafe_answer(answer, topic):
             continue
 
-        selected = result
-        break
+        valid_candidates.append(result)
+
+    selected = None
+
+    if valid_candidates:
+        if language == "Gujarati":
+            # Prefer a verified Gujarati-script KCC answer rather than
+            # translating a Hindi/English answer whenever one is available.
+            gujarati_candidates = [
+                item for item in valid_candidates
+                if source_language(item["row"]) == "Gujarati"
+            ]
+            selected = (
+                gujarati_candidates[0]
+                if gujarati_candidates
+                else valid_candidates[0]
+            )
+        else:
+            selected = valid_candidates[0]
 
     if selected is None:
         abstain(
-            "Reliable aur verified matching source nahi mila."
+            "Reliable aur verified matching source nahi mila.",
+            language,
         )
         return
 
@@ -747,36 +919,83 @@ def ask_agriculture(query):
     answer = str(row["KccAns"]).strip()
     lang = source_language(row)
 
-    if language == "Hindi" and lang == "English":
+    # Convert the verified source answer into the user's requested form.
+    if language == "Hindi":
+        if lang == "English":
+            final_answer = translate_text(answer, "English", "Hindi")
+        else:
+            final_answer = answer
 
-        final_answer = translate_text(
-            answer, "English", "Hindi"
-        )
+    elif language == "English":
+        if lang == "Hindi":
+            final_answer = translate_text(answer, "Hindi", "English")
+        elif lang == "Gujarati":
+            final_answer = translate_text(answer, "Gujarati", "English")
+        else:
+            final_answer = answer
 
-    elif language == "English" and lang == "Hindi":
+    elif language == "Gujarati":
+        if lang == "Gujarati":
+            final_answer = answer
+        elif lang == "English":
+            final_answer = translate_text(answer, "English", "Gujarati")
+        elif lang == "Hindi":
+            # Hindi -> English -> Gujarati, using the two verified
+            # translation directions already available offline.
+            english_answer = translate_text(answer, "Hindi", "English")
+            final_answer = (
+                translate_text(english_answer, "English", "Gujarati")
+                if english_answer
+                else None
+            )
+        else:
+            final_answer = None
 
-        final_answer = translate_text(
-            answer, "Hindi", "English"
-        )
+    elif language == "Roman Hindi":
+        if lang == "Hindi":
+            final_answer = devanagari_to_roman(answer)
+        elif lang == "English":
+            hindi_answer = translate_text(answer, "English", "Hindi")
+            final_answer = (
+                devanagari_to_roman(hindi_answer)
+                if hindi_answer
+                else None
+            )
+        elif lang == "Gujarati":
+            english_answer = translate_text(answer, "Gujarati", "English")
+            hindi_answer = (
+                translate_text(english_answer, "English", "Hindi")
+                if english_answer
+                else None
+            )
+            final_answer = (
+                devanagari_to_roman(hindi_answer)
+                if hindi_answer
+                else None
+            )
+        else:
+            final_answer = None
 
     else:
         final_answer = answer
 
     if not final_answer:
-        abstain("Answer translation available nahi hai.")
+        abstain("Answer translation available nahi hai.", language)
         return
 
-    # Verify the final answer script after translation.
-    expected_script = (
-        "Devanagari" if language == "Hindi" else "Latin"
-    )
+    expected_script = {
+        "Hindi": "Devanagari",
+        "Gujarati": "Gujarati",
+        "Roman Hindi": "Latin",
+        "English": "Latin"
+    }.get(language, "Latin")
 
     if dominant_script(final_answer) != expected_script:
-        abstain("Final answer ki language verify nahi hui.")
+        abstain("Final answer ki language verify nahi hui.", language)
         return
 
     if len(final_answer.split()) > 80:
-        abstain("Answer 80-word limit se zyada hai.")
+        abstain("Answer 80-word limit se zyada hai.", language)
         return
 
     print("\nMatched Crop:", row["Crop"])
@@ -790,7 +1009,7 @@ def ask_agriculture(query):
     print("\nAnswer Language:", language)
     print("Source: KCC knowledge base")
 
-    show_human_help()
+    show_human_help(language)
 
 
 # ============================================================

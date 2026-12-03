@@ -10,9 +10,14 @@ import numpy as np
 import pandas as pd
 import torch
 
-from sentence_transformers import SentenceTransformer
-from transformers import AutoTokenizer, AutoModelForCausalLM
+from transformers import (
+    AutoModel,
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    PreTrainedTokenizerFast,
+)
 from peft import PeftModel
+from indic_translation import detect_script_language, translate_to_language
 
 
 # ============================================================
@@ -113,12 +118,43 @@ print(f"Embeddings loaded: {question_embeddings.shape}")
 
 print("\nLoading multilingual search model...")
 
-retriever = SentenceTransformer(
-    RETRIEVER_PATH,
-    local_files_only=True
+retriever_tokenizer = PreTrainedTokenizerFast(
+    tokenizer_file=os.path.join(RETRIEVER_PATH, "tokenizer.json"),
+    unk_token="<unk>",
+    pad_token="<pad>",
+    cls_token="<s>",
+    sep_token="</s>",
+    mask_token="<mask>",
 )
+retriever_model = AutoModel.from_pretrained(
+    RETRIEVER_PATH,
+    local_files_only=True,
+)
+retriever_model.eval()
 
 print("Retriever loaded successfully.")
+
+
+def create_query_embedding(text):
+    inputs = retriever_tokenizer(
+        [str(text)],
+        padding=True,
+        truncation=True,
+        max_length=128,
+        return_tensors="pt",
+    )
+
+    with torch.no_grad():
+        output = retriever_model(**inputs)
+        hidden = output.last_hidden_state
+        mask = inputs["attention_mask"].unsqueeze(-1)
+        embedding = (
+            (hidden * mask).sum(dim=1)
+            / mask.sum(dim=1).clamp(min=1)
+        )[0].cpu().numpy()
+
+    norm = np.linalg.norm(embedding)
+    return embedding / max(norm, 1e-12)
 
 
 # ============================================================
@@ -183,10 +219,14 @@ def is_variety_query(query):
 def show_human_help():
 
     print("\n" + "-" * 55)
-    print("       HUMAN AGRICULTURE SUPPORT")
+    if ANSWER_LANGUAGE == "Gujarati":
+        print("       માનવ કૃષિ સહાય")
+        print("નજીકના KVK નો સંપર્ક કરો.")
+    else:
+        print("       HUMAN AGRICULTURE SUPPORT")
+        print("Nearest KVK: Contact your local Krishi Vigyan Kendra.")
     print("-" * 55)
     print(f"Kisan Call Centre: {KCC_NUMBER}")
-    print("Nearest KVK: Contact your local Krishi Vigyan Kendra.")
     print("-" * 55)
 
 
@@ -640,10 +680,7 @@ def nutrient_relevance(row, query):
 
 def retrieve(query, top_k=8):
 
-    query_embedding = retriever.encode(
-        [query],
-        normalize_embeddings=True
-    )[0]
+    query_embedding = create_query_embedding(query)
 
     candidates = df.copy()
 
@@ -814,6 +851,9 @@ def build_sowing_fertilizer_answer(query, results):
 
         if ANSWER_LANGUAGE == "Telugu":
             return "KCC మూల సమాధానం:\n\n" + answer
+
+        if ANSWER_LANGUAGE == "Gujarati":
+            return answer
 
         return (
             "इस रिकॉर्ड का सत्यापित अनुवाद उपलब्ध नहीं है।\n\n"
@@ -1076,6 +1116,25 @@ while True:
             print(f"Answer: {result['answer']}")
 
         final_answer = generate_answer(query, results)
+
+        if ANSWER_LANGUAGE == "Gujarati":
+            final_answer = re.sub(
+                r"^KCC source language:[^\n]*(?:\n\s*)+",
+                "",
+                final_answer,
+                flags=re.IGNORECASE,
+            )
+            translated_answer = translate_to_language(
+                final_answer,
+                "Gujarati",
+                BASE_DIR,
+            )
+            final_answer = (
+                translated_answer
+                if translated_answer
+                and detect_script_language(translated_answer) == "Gujarati"
+                else make_abstention_message()
+            )
 
         print("\n" + "=" * 60)
         print("           AGRISATHI FINAL ANSWER")

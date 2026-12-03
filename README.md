@@ -10,6 +10,7 @@ over Kisan Call Centre (KCC) question-answer records.
 - Crop identification.
 - Multilingual semantic search over KCC records.
 - Retrieval of relevant agriculture answers.
+- Gujarati answer translation for supported retrieval results.
 - Basic safety filtering and abstention.
 - PM Kisan topic-specific search.
 - Official website routing for scheme information.
@@ -47,8 +48,9 @@ training and test label definitions are mismatched.
 - Old scheme information may be outdated.
 - Pesticide dosage and disease advice require authoritative
   source verification.
-- The current retrieval prototype does not guarantee that
-  answers are returned in the same language as the question.
+- Gujarati answers use machine translation from verified KCC
+  records; translation accuracy is not guaranteed. Other
+  language combinations may still return the source language.
 - Unsupported questions should be escalated to a KVK or
   Kisan Call Centre.
 

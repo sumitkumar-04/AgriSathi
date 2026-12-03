@@ -12,11 +12,8 @@ import torch
 
 from transformers import (
     AutoModel,
-    AutoModelForCausalLM,
-    AutoTokenizer,
     PreTrainedTokenizerFast,
 )
-from peft import PeftModel
 from indic_translation import detect_script_language, translate_to_language
 
 
@@ -65,12 +62,6 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASET_PATH = os.path.join(BASE_DIR, "kcc_qa_dataset.csv")
 EMBEDDINGS_PATH = os.path.join(BASE_DIR, "question_embeddings.npy")
 RETRIEVER_PATH = os.path.join(BASE_DIR, "multilingual_search_model")
-
-BASE_MODEL_PATH = os.path.join(
-    BASE_DIR, "models", "Qwen2.5-0.5B-Instruct"
-)
-
-ADAPTER_PATH = os.path.join(BASE_DIR, "agri_qa_model")
 
 KCC_NUMBER = "1800-180-1551"
 
@@ -155,34 +146,6 @@ def create_query_embedding(text):
 
     norm = np.linalg.norm(embedding)
     return embedding / max(norm, 1e-12)
-
-
-# ============================================================
-# LOAD QWEN + LORA
-# ============================================================
-
-print("\nLoading Qwen + LoRA model...")
-
-tokenizer = AutoTokenizer.from_pretrained(
-    BASE_MODEL_PATH,
-    local_files_only=True
-)
-
-base_model = AutoModelForCausalLM.from_pretrained(
-    BASE_MODEL_PATH,
-    local_files_only=True,
-    torch_dtype=torch.float32
-)
-
-model = PeftModel.from_pretrained(
-    base_model,
-    ADAPTER_PATH,
-    local_files_only=True
-)
-
-model.eval()
-
-print("Qwen + LoRA loaded successfully.")
 
 
 # ============================================================

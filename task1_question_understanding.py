@@ -1,9 +1,14 @@
+import hashlib
 import os
 import re
 import json
-import pandas as pd
+import tempfile
 
-from sklearn.pipeline import Pipeline, FeatureUnion
+import joblib
+import pandas as pd
+from sklearn import __version__ as sklearn_version
+
+from sklearn.pipeline import FeatureUnion
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.svm import LinearSVC
 
@@ -15,6 +20,9 @@ from sklearn.svm import LinearSVC
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(BASE, "task2_train_verified.csv")
+CACHE_DIR = os.path.join(BASE, ".cache")
+CACHE_FILE = os.path.join(CACHE_DIR, "task1_classifiers.joblib")
+CACHE_VERSION = 1
 
 
 # ============================================================
@@ -67,15 +75,17 @@ def clean_text(text):
 
 
 X = df["QueryText"].apply(clean_text)
+DATA_FINGERPRINT = hashlib.sha256(
+    pd.util.hash_pandas_object(df[required], index=True).values.tobytes()
+).hexdigest()
 
 
 # ============================================================
 # MODEL CREATION
 # ============================================================
 
-def create_classifier():
-
-    features = FeatureUnion([
+def create_feature_extractor():
+    return FeatureUnion([
         (
             "word_features",
             TfidfVectorizer(
@@ -98,31 +108,58 @@ def create_classifier():
         )
     ])
 
-    model = Pipeline([
-        ("features", features),
-        ("classifier", LinearSVC(
-            C=1.5,
-            class_weight="balanced"
-        ))
-    ])
 
-    return model
+def load_or_train_classifiers():
+    if os.path.exists(CACHE_FILE):
+        cache = joblib.load(CACHE_FILE)
+        if (
+            cache.get("cache_version") == CACHE_VERSION
+            and cache.get("sklearn_version") == sklearn_version
+            and cache.get("data_fingerprint") == DATA_FINGERPRINT
+        ):
+            print("\nLoaded cached question-understanding classifiers.")
+            return (
+                cache["feature_extractor"],
+                cache["crop_model"],
+                cache["category_model"],
+            )
+
+    print("\nTraining question-understanding classifiers...")
+
+    feature_extractor = create_feature_extractor()
+    training_features = feature_extractor.fit_transform(X)
+
+    crop_model = LinearSVC(C=1.5, class_weight="balanced")
+    crop_model.fit(training_features, df["Crop"])
+
+    category_model = LinearSVC(C=1.5, class_weight="balanced")
+    category_model.fit(training_features, df["QueryType"])
+
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    file_descriptor, temporary_file = tempfile.mkstemp(dir=CACHE_DIR)
+    os.close(file_descriptor)
+    try:
+        joblib.dump(
+            {
+                "cache_version": CACHE_VERSION,
+                "sklearn_version": sklearn_version,
+                "data_fingerprint": DATA_FINGERPRINT,
+                "feature_extractor": feature_extractor,
+                "crop_model": crop_model,
+                "category_model": category_model,
+            },
+            temporary_file,
+        )
+        os.replace(temporary_file, CACHE_FILE)
+    finally:
+        if os.path.exists(temporary_file):
+            os.remove(temporary_file)
+
+    print("Question-understanding classifiers ready.")
+    return feature_extractor, crop_model, category_model
 
 
-# Separate crop and category classifiers
-print("\nTraining crop classifier...")
-
-crop_model = create_classifier()
-crop_model.fit(X, df["Crop"])
-
-print("Crop classifier ready.")
-
-print("\nTraining category classifier...")
-
-category_model = create_classifier()
-category_model.fit(X, df["QueryType"])
-
-print("Category classifier ready.")
+feature_extractor, crop_model, category_model = load_or_train_classifiers()
 
 
 # ============================================================
@@ -233,8 +270,9 @@ def understand_question(query):
         }
         return result, "Unknown"
 
-    crop = crop_model.predict([cleaned])[0]
-    category = category_model.predict([cleaned])[0]
+    features = feature_extractor.transform([cleaned])
+    crop = crop_model.predict(features)[0]
+    category = category_model.predict(features)[0]
     entity = detect_specific_entity(query)
     script = detect_script(query)
 

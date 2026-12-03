@@ -63,6 +63,9 @@ training and test label definitions are mismatched.
 Run the Kaggle notebook cells in sequence.
 The model adapter, search model, embeddings, dataset and
 evaluation results are stored in AGRI_SLM_FINAL.
+Task 1 classifiers are cached in `.cache/task1_classifiers.joblib` after the
+first run; the cache is rebuilt automatically when the training data or
+scikit-learn version changes.
 
 ## AI Tool Disclosure
 AI assistance was used during development for coding guidance,

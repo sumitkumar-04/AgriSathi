@@ -55,10 +55,12 @@ def run_agrisathi(query):
             for source_crop in known_crops
         )
 
-    if crop_exists:
+    if (
+        crop_exists
+        and original_detect_crop(query) is None
+        and task2.detect_topic(query) not in task2.CROP_AGNOSTIC_TOPICS
+    ):
         task2.detect_crop = lambda query: predicted_crop
-    else:
-        task2.detect_crop = original_detect_crop
 
     # TASK 2: SOURCE-BASED ANSWER GENERATION
 

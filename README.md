@@ -11,6 +11,8 @@ over Kisan Call Centre (KCC) question-answer records.
 - Multilingual semantic search over KCC records.
 - Retrieval of relevant agriculture answers.
 - Gujarati answer translation for supported retrieval results.
+- Category-aware retrieval for crop advice and crop-independent topics such as
+  schemes, credit, markets, soil testing, weather and contact information.
 - Basic safety filtering and abstention.
 - PM Kisan topic-specific search.
 - Official website routing for scheme information.
@@ -53,6 +55,9 @@ training and test label definitions are mismatched.
   language combinations may still return the source language.
 - Unsupported questions should be escalated to a KVK or
   Kisan Call Centre.
+- Crop-specific questions without a clear crop name may prompt the farmer for
+  clarification. Answers with unverified chemical or fertilizer-dose advice
+  are withheld rather than guessed.
 
 ## Running
 Run the Kaggle notebook cells in sequence.

@@ -208,19 +208,22 @@ CROP_ALIASES = {
         "paddy", "rice", "dhan", "धान", "चावल", "ડાંગર", "ધાન", "ચોખા"
     ],
     "Wheat": ["wheat", "gehun", "गेहूं", "गेहूँ", "ઘઉં"],
-    "Mustard": ["mustard", "sarson", "सरसों", "સરસવ"],
+    "Mustard": ["mustard", "musterd", "sarson", "toria", "सरसों", "સરસવ"],
     "Cotton (Kapas)": ["cotton", "kapas", "कपास"],
     "Potato": ["potato", "aloo", "आलू", "બટાકા"],
     "Tomato": ["tomato", "tamatar", "टमाटर", "ટમેટા"],
     "Bengal Gram": [
         "chickpea", "chick pea", "chana", "bengal gram", "चना", "ચણા"
     ],
-    "Groundnut": ["groundnut", "peanut", "moongphali", "मूंगफली", "મગફળી"],
+    "Groundnut": [
+        "groundnut", "ground nut", "peanut", "moongphali",
+        "मूंगफली", "મગફળી"
+    ],
     "Black Gram": [
-        "black gram", "urd bean", "blackgram",
+        "black gram", "urd bean", "urad bean", "urdbeen", "blackgram",
         "urad", "urd", "उड़द", "અડદ"
     ],
-    "Soybean": ["soybean", "soya", "सोयाबीन", "સોયાબીન"],
+    "Soybean": ["soybean", "soyabean", "soya", "सोयाबीन", "સોયાબીન"],
     "Brinjal": ["brinjal", "eggplant", "baingan", "बैंगन", "રીંગણ"],
     "Cucumber": ["cucumber", "kheera", "खीरा"],
     "Chillies": ["chillies", "chilli", "chili", "mirch", "मिर्च", "મરચાં", "મરચી"],
@@ -230,7 +233,26 @@ CROP_ALIASES = {
     "Green Gram": ["green gram", "moong bean", "moong", "मूंग", "મગ"],
     "Jatropha": ["jatropha", "ratanjot", "रतनजोत"],
     "Bitter Gourd": ["bitter gourd", "karela", "करेला", "કારેલા"],
-    "Bhindi": ["bhindi", "okra", "ladysfinger", "भिंडी", "ભીંડા"]
+    "Bhindi": ["bhindi", "okra", "ladysfinger", "भिंडी", "ભીંડા"],
+    "Carrot": ["carrot", "गाजर"],
+    "Ash Gourd (Petha)": ["ash gourd", "petha", "पेठा"],
+    "Castor": ["castor", "arandi", "rendi", "re hri", "अरंडी", "રાઈડો"],
+    "Ber": ["ber", "jujube", "बेर"],
+    "Pea (Vegetable)": ["pea", "peas", "matar", "मटर"],
+    "Pepper": ["pepper"],
+    "Cumin": ["cumin", "jeera", "જીરું", "જીરુ"],
+    "Fresh Water": ["fresh water", "pond water"],
+    "Pigeon pea": ["pigeon pea", "arhar", "tur", "तूर", "अरहर"],
+    "Pumpkin": ["pumpkin", "कद्दू"],
+    "Guar": ["guar", "cluster bean", "ग्वार"],
+    "Lucerne (Alfalfa)": ["lucerne", "alfalfa", "बरसीम"],
+    "Anjan Grass": ["anjan grass", "anjan"],
+    "Chrysanthemum": ["chrysanthemum", "गुलदाउदी"],
+    "Apple": ["apple", "सेब"],
+    "Coriander": ["coriander", "dhania", "धनिया"],
+    "Bottle Gourd": ["bottle gourd", "lauki", "लौकी"],
+    "Banana": ["banana", "केला"],
+    "Sweet Potato": ["sweet potato", "शकरकंद"],
 }
 
 
@@ -252,14 +274,22 @@ def detect_crop(query):
     matches = []
 
     for crop, aliases in CROP_ALIASES.items():
-
-        if any(contains_alias(query, a) for a in aliases):
-            matches.append(crop)
+        matches.extend(
+            (len(alias), crop)
+            for alias in aliases
+            if contains_alias(query, alias)
+        )
 
     if len(matches) != 1:
-        return None
+        if not matches:
+            return None
+        longest = max(length for length, _ in matches)
+        best_crops = {crop for length, crop in matches if length == longest}
+        if len(best_crops) != 1:
+            return None
+        return best_crops.pop()
 
-    return matches[0]
+    return matches[0][1]
 
 
 def crop_matches(row_crop, detected_crop):
@@ -267,6 +297,14 @@ def crop_matches(row_crop, detected_crop):
     value = str(row_crop).lower()
 
     if value in ["others", "nan", ""]:
+        return False
+
+    if contains_alias(value, detected_crop.lower()):
+        return True
+
+    if detected_crop == "Pea (Vegetable)" and not value.startswith("pea"):
+        return False
+    if detected_crop == "Sweet Potato" and not value.startswith("sweet potato"):
         return False
 
     return any(
@@ -316,20 +354,60 @@ def detect_language(query):
 # ============================================================
 
 TOPICS = {
+    "Government Schemes": [
+        "scheme", "yojana", "subsidy", "insurance", "pm kisan",
+        "pm-kisan", "pmfby", "crop insurance", "e kyc", "ekyc",
+        "helpline", "government purchase", "grant",
+        "financial assistance", "किसान सम्मान", "योजना",
+        "सब्सिडी", "बीमा",
+        "યોજના", "સબસિડી", "વીમા"
+    ],
+    "Credit": [
+        "credit", "loan", "kcc", "kisan credit card", "waiver",
+        "ऋण", "किसान क्रेडिट कार्ड", "કિસાન ક્રેડિટ કાર્ડ"
+    ],
+    "Market Information": [
+        "market price", "market rate", "mandi", "price detail",
+        "market information", "भाव", "मंडी", "બજાર ભાવ", "માર્કેટ"
+    ],
+    "Soil Testing": [
+        "soil test", "soil testing", "soil sample", "soil health",
+        "मिट्टी जांच", "मिट्टी की जांच", "मृदा परीक्षण",
+        "જમીન પરીક્ષણ", "માટી પરીક્ષણ", "mitti jaanch"
+    ],
+    "Weather": [
+        "weather", "forecast", "rainfall", "temperature",
+        "mausam", "मौसम", "बारिश", "હવામાન", "વરસાદ"
+    ],
+    "Weed Management": [
+        "weed", "weeds", "herbicide", "bispyribac", "खरपतवार",
+        "नींदण", "નીંદણ", "નિંદામણ"
+    ],
+    "Tank Management": [
+        "pond", "tank", "reservoir", "fish pond", "तालाब",
+        "तलाब", "તળાવ"
+    ],
+    "Water Management": [
+        "water management", "micro irrigation",
+        "water management, micro irrigation", "जल प्रबंधन",
+        "પાણીનું સંચાલન"
+    ],
+    "Nursery Management": [
+        "nursery", "seedling", "पौधशाला", "नर्सरी", "રોપા",
+        "નર્સરી"
+    ],
+    "Contact Information": [
+        "contact", "phone number", "toll free", "helpline",
+        "customer care", "संपर्क नंबर", "टोल फ्री नंबर",
+        "સંપર્ક નંબર"
+    ],
+    "Azolla Management": ["azolla"],
     "Nutrient Management": [
         "fertilizer", "fertiliser", "nutrient", "manure",
+        "19:19:19", "npk", "flower drop", "flower shedding",
+        "grain size", "grain filling", "shining",
         "खाद", "उर्वरक", "khad", "khaad",
         "ખાતર", "પોષક", "પોષણ"
-    ],
-    "Disease Management": [
-        "disease", "fungus", "fungal", "blight",
-        "blast", "rot", "રોગ", "બીમારી",
-        "रोग", "बीमारी", "फफूंद"
-    ],
-    "Pest Management": [
-        "pest", "insect", "caterpillar", "worm",
-        "midge", "borer", "કીટ", "જીવાત",
-        "कीट", "इल्ली", "सुंडी", "दीमक"
     ],
     "Irrigation": [
         "irrigation", "irrigate", "watering", "water",
@@ -339,11 +417,34 @@ TOPICS = {
         "સિંચાઈ", "સિંચાઇ", "પાણી", "પાણીનું", "સંચાલન"
     ],
     "Seed Management": [
-        "seed", "variety", "sowing",
+        "seed", "variety", "varieties", "sowing", "seed treatment",
         "beej", "kism", "buvai", "boai",
         "बीज", "किस्म", "बुवाई",
         "બીજ", "વાવણી", "જાત"
-    ]
+    ],
+    "Disease Management": [
+        "disease", "fungus", "fungal", "blight", "blast", "rot",
+        "rust", "wilt", "spot", "gummosis", "dieback", "रोग",
+        "बीमारी", "फफूंद",
+        "રોગ", "બીમારી", "ફૂગ"
+    ],
+    "Pest Management": [
+        "pest", "insect", "caterpillar", "worm", "midge", "borer",
+        "hopper", "sucking", "termite", "कीट", "इल्ली", "सुंडी",
+        "दीमक", "જીવાત", "કીટ"
+    ],
+    "Plant Protection": [
+        "plant protection", "crop protection", "control measure",
+        "कीट नियंत्रण", "રોગ નિયંત્રણ"
+    ],
+    "Cultural Practices": [
+        "cultural practices", "cultivation", "crop management",
+        "planting", "growth", "azolla", "खेती", "પાકની ખેતી"
+    ],
+    "Animal Management": [
+        "poultry", "animal husbandry", "cattle shed", "livestock",
+        "मुर्गी", "पशुपालन", "પશુપાલન"
+    ],
 }
 
 
@@ -360,9 +461,27 @@ def detect_topic(query):
 
 
 CATEGORY_TERMS = {
+    "Government Schemes": [
+        "government schemes", "crop insurance", "scheme", "subsidy",
+        "yojana", "pm kisan", "pm-kisan"
+    ],
+    "Credit": ["credit", "government schemes", "kisan credit card"],
+    "Market Information": ["market information", "market", "mandi"],
+    "Soil Testing": ["soil testing", "soil health card", "soil test"],
+    "Weather": ["weather", "sowing time and weather"],
+    "Weed Management": ["weed management"],
+    "Nursery Management": [
+        "nursery management", "cultural practices",
+        "vegetative propagation and tissue culture"
+    ],
+    "Contact Information": [
+        "credit", "government schemes", "seeds and planting material",
+        "seeds", "fertilizer use and availability"
+    ],
+    "Azolla Management": ["azolla"],
     "Nutrient Management": [
         "nutrient", "fertilizer", "fertiliser", "manure",
-        "खाद", "उर्वरक", "ખાતર", "પોષક"
+        "fertilizer use and availability", "खाद", "उर्वरक", "ખાતર", "પોષક"
     ],
     "Disease Management": [
         "disease", "fungus", "fungal", "blight",
@@ -372,8 +491,9 @@ CATEGORY_TERMS = {
     "Pest Management": [
         "pest", "insect", "caterpillar", "worm",
         "midge", "borer", "कीट", "इल्ली", "જીવાત", "કીટ",
-        "plant protection"
+        "plant protection", "termite", "hopper", "sucking"
     ],
+    "Plant Protection": ["plant protection", "disease management"],
     "Irrigation": [
         "irrigation", "irrigate", "water", "watering",
         "sinchai", "sinchaai", "sinchayi", "pani",
@@ -384,7 +504,19 @@ CATEGORY_TERMS = {
         "seed", "variety", "sowing",
         "beej", "kism", "buvai", "boai",
         "बीज", "किस्म", "बुवाई",
-        "બીજ", "વાવણી", "જાત"
+        "બીજ", "વાવણી", "જાત", "seeds and planting material",
+        "varieties", "cultural practices"
+    ],
+    "Cultural Practices": [
+        "cultural practices", "field preparation", "cultivation"
+    ],
+    "Water Management": [
+        "water management", "water management, micro irrigation",
+        "tank, pond and reservoir management"
+    ],
+    "Tank Management": ["tank, pond and reservoir management"],
+    "Animal Management": [
+        "cattle shed planning and management", "animal production"
     ]
 }
 
@@ -398,9 +530,22 @@ def topic_matches(row, topic):
     question = str(row["QueryText"]).lower()
 
     return any(
-        term in category or term in question
+        contains_alias(category, term) or contains_alias(question, term)
         for term in CATEGORY_TERMS[topic]
     )
+
+
+CROP_AGNOSTIC_TOPICS = {
+    "Government Schemes", "Credit", "Market Information",
+    "Soil Testing", "Weather", "Contact Information",
+    "Animal Management", "Tank Management", "Azolla Management"
+}
+
+GLOBAL_TOPICS = {
+    "Government Schemes", "Credit", "Market Information",
+    "Soil Testing", "Weather", "Contact Information",
+    "Azolla Management"
+}
 
 
 # ============================================================
@@ -448,53 +593,6 @@ def overlap_score(question, source_question):
         return 0.0
 
     return len(q.intersection(s)) / len(q)
-
-
-# ============================================================
-# ANSWER RELEVANCE
-# ============================================================
-
-ANSWER_TERMS = {
-    "Nutrient Management": [
-        "fertilizer", "fertiliser", "urea", "dap", "npk",
-        "potash", "nutrient", "manure", "nitrogen",
-        "phosphorus", "potassium", "खाद", "उर्वरक", "यूरिया",
-        "ખાતર", "પોષક", "નાઇટ્રોજન", "ફોસ્ફરસ", "પોટાશ"
-    ],
-    "Disease Management": [
-        "disease", "blight", "blast", "fungus",
-        "fungal", "rot", "रोग", "बीमारी", "રોગ", "બીમારી"
-    ],
-    "Pest Management": [
-        "pest", "insect", "caterpillar", "worm",
-        "borer", "midge", "कीट", "इल्ली", "જીવાત", "કીટ"
-    ],
-    "Irrigation": [
-        "irrigation", "irrigate", "water", "watering",
-        "sinchai", "sinchaai", "sinchayi", "pani",
-        "सिंचाई", "पानी",
-        "સિંચાઈ", "સિંચાઇ", "પાણી", "સંચાલન", "પાણીનું"
-    ],
-    "Seed Management": [
-        "seed", "variety", "sowing",
-        "beej", "kism", "buvai", "boai",
-        "बीज", "किस्म", "बुवाई",
-        "બીજ", "વાવણી", "જાત"
-    ]
-}
-
-
-def answer_matches_topic(answer, topic):
-
-    if not topic:
-        return True
-
-    answer = str(answer).lower()
-
-    return any(
-        term in answer
-        for term in ANSWER_TERMS[topic]
-    )
 
 
 # ============================================================
@@ -673,19 +771,39 @@ def abstain(message, language="Hindi"):
 
 def retrieve(query, crop, topic):
 
-    indices = [
-        i for i in range(len(df))
-        if crop_matches(df.iloc[i]["Crop"], crop)
-    ]
-
-    if not indices:
-        return []
+    if crop:
+        indices = [
+            i for i in range(len(df))
+            if crop_matches(df.iloc[i]["Crop"], crop)
+        ]
+    elif topic in GLOBAL_TOPICS:
+        indices = [
+            i for i in range(len(df))
+            if str(df.iloc[i]["Crop"]).strip().lower() == "others"
+        ]
+    else:
+        indices = list(range(len(df)))
 
     if topic:
-        indices = [
+        matching_indices = [
             i for i in indices
             if topic_matches(df.iloc[i], topic)
         ]
+
+        if not matching_indices and topic in GLOBAL_TOPICS:
+            matching_indices = [
+                i for i in range(len(df))
+                if str(df.iloc[i]["Crop"]).strip().lower() == "others"
+                and topic_matches(df.iloc[i], topic)
+            ]
+
+        if not matching_indices and not crop:
+            matching_indices = [
+                i for i in range(len(df))
+                if topic_matches(df.iloc[i], topic)
+            ]
+
+        indices = matching_indices
 
     if not indices:
         return []
@@ -786,14 +904,6 @@ def ask_agriculture(query):
         )
         return
 
-    crop = detect_crop(query)
-
-    if not crop:
-        abstain("फसल की पहचान स्पष्ट नहीं हुई।", language)
-        return
-
-    print("Detected Crop:", crop)
-
     if language == "Hindi":
         search_query = translate_text(query, "Hindi", "English")
 
@@ -824,9 +934,22 @@ def ask_agriculture(query):
 
     print("Detected Topic:", topic or "General")
 
+    crop = detect_crop(query)
+
+    if not crop and not topic:
+        abstain("फसल या प्रश्न का विषय स्पष्ट नहीं हुआ।", language)
+        return
+
+    if not crop and topic not in CROP_AGNOSTIC_TOPICS:
+        abstain("कृपया फसल का नाम भी बताएं।", language)
+        return
+
+    print("Detected Crop:", crop or "Not required for this topic")
+
     specific_disease_terms = [
         "blight", "blast", "rot", "smut", "rust", "wilt",
-        "leaf spot", "badbu", "dhbba", "धब्बा",
+        "leaf spot", "brown spot", "gummosis", "dieback", "tikka",
+        "badbu", "dhbba", "धब्बा",
         "ડાઘ", "સડો", "રસ્ટ", "બ્લાસ્ટ", "વિલ્ટ", "ફૂગ"
     ]
 
@@ -880,9 +1003,6 @@ def ask_agriculture(query):
             continue
 
         if source_language(row) == "Unknown":
-            continue
-
-        if not answer_matches_topic(answer, topic):
             continue
 
         if unsafe_answer(answer, topic):
